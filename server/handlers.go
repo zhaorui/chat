@@ -1,0 +1,108 @@
+package main
+
+import (
+	"encoding/json"
+	"net/http"
+	"time"
+
+	"github.com/gorilla/mux"
+)
+
+// RegisterDevice handles POST /api/devices/register
+func (s *Server) RegisterDevice(w http.ResponseWriter, r *http.Request) {
+	var req DeviceRegistrationRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		respondWithError(w, http.StatusBadRequest, "Invalid request body")
+		return
+	}
+
+	if req.Fingerprint == "" || req.Name == "" {
+		respondWithError(w, http.StatusBadRequest, "Missing required fields")
+		return
+	}
+
+	// Check if device with this fingerprint already exists
+	if _, exists := s.store.GetByFingerprint(req.Fingerprint); exists {
+		respondWithJSON(w, http.StatusOK, DeviceRegistrationResponse{
+			ID:      "",
+			Success: false,
+			Message: "Device already registered",
+		})
+		return
+	}
+
+	device := &Device{
+		ID:           GenerateDeviceID(),
+		Fingerprint:  req.Fingerprint,
+		Name:         req.Name,
+		Certificate:  req.Certificate,
+		RegisteredAt: time.Now(),
+		LastSeen:     time.Now(),
+	}
+
+	if err := s.store.Add(device); err != nil {
+		respondWithError(w, http.StatusInternalServerError, "Failed to register device")
+		return
+	}
+
+	respondWithJSON(w, http.StatusCreated, DeviceRegistrationResponse{
+		ID:      device.ID,
+		Success: true,
+	})
+}
+
+// GetDevices handles GET /api/devices
+func (s *Server) GetDevices(w http.ResponseWriter, r *http.Request) {
+	devices := s.store.GetAll()
+	respondWithJSON(w, http.StatusOK, DeviceListResponse{
+		Devices: devices,
+	})
+}
+
+// GetDeviceCertificate handles GET /api/devices/{id}/certificate
+func (s *Server) GetDeviceCertificate(w http.ResponseWriter, r *http.Request) {
+	vars := mux.Vars(r)
+	id := vars["id"]
+
+	device, exists := s.store.Get(id)
+	if !exists {
+		respondWithError(w, http.StatusNotFound, "Device not found")
+		return
+	}
+
+	if device.Certificate == "" {
+		respondWithError(w, http.StatusNotFound, "Certificate not available")
+		return
+	}
+
+	// Update last seen
+	s.store.UpdateLastSeen(id)
+
+	respondWithJSON(w, http.StatusOK, CertificateResponse{
+		Certificate: device.Certificate,
+	})
+}
+
+// HealthCheck handles GET /api/health
+func (s *Server) HealthCheck(w http.ResponseWriter, r *http.Request) {
+	respondWithJSON(w, http.StatusOK, HealthResponse{
+		Status: "ok",
+	})
+}
+
+// respondWithJSON writes a JSON response
+func respondWithJSON(w http.ResponseWriter, status int, data interface{}) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+	w.WriteHeader(status)
+	if data != nil {
+		json.NewEncoder(w).Encode(data)
+	}
+}
+
+// respondWithError writes an error response
+func respondWithError(w http.ResponseWriter, status int, message string) {
+	respondWithJSON(w, status, map[string]string{"error": message})
+}
