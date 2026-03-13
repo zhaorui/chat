@@ -1,0 +1,37 @@
+# Xcode
+.DS_Store
+build/
+DerivedData/
+*.xcuserstate
+
+# Exclude user's xcuserdata but keep project xcschemes
+SecureDeviceChat.xcodeproj/xcuserdata/
+SecureDeviceChat.xcodeproj/project.xcworkspace/xcuserdata/
+
+# XcodeGen
+*.xcodeproj/
+
+# Swift Package Manager
+.swiftpm/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Build products
+*.app
+*.dmg
+*.ipa
+
+# Logs
+*.log
+logs/
+
+# Environment
+.env
+.env.local
+
+# OS
+Thumbs.db
