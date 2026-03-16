@@ -4,9 +4,11 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -57,7 +59,16 @@ func (s *Server) periodicSave() {
 func (s *Server) setupRouter() *mux.Router {
 	router := mux.NewRouter()
 
-	// API routes
+	// Admin interface (localhost only)
+	adminSubrouter := router.PathPrefix("/admin").Subrouter()
+	adminSubrouter.Use(adminMiddleware)
+	adminSubrouter.HandleFunc("/", adminIndexHandler)
+	adminSubrouter.HandleFunc("/devices", s.adminGetDevices).Methods("GET")
+	adminSubrouter.HandleFunc("/devices/{id}", s.adminDeleteDevice).Methods("DELETE")
+	adminSubrouter.HandleFunc("/devices/{id}/certificate", s.adminGetDeviceCertificate).Methods("GET")
+	adminSubrouter.PathPrefix("/static/").Handler(http.StripPrefix("/admin/static/", http.FileServer(http.Dir("./admin"))))
+
+	// API routes (for client devices)
 	api := router.PathPrefix("/api").Subrouter()
 	api.HandleFunc("/health", s.HealthCheck).Methods("GET")
 	api.HandleFunc("/devices/register", s.RegisterDevice).Methods("POST", "OPTIONS")
@@ -87,6 +98,43 @@ func corsMiddleware(next http.Handler) http.Handler {
 			return
 		}
 
+		next.ServeHTTP(w, r)
+	})
+}
+
+// isLocalhost checks if the request is from localhost
+func isLocalhost(r *http.Request) bool {
+	ip, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		ip = r.RemoteAddr
+	}
+
+	// Check for localhost addresses
+	if ip == "127.0.0.1" || ip == "::1" || ip == "localhost" {
+		return true
+	}
+
+	// Check X-Forwarded-For header (for proxies)
+	if forwarded := r.Header.Get("X-Forwarded-For"); forwarded != "" {
+		ips := strings.Split(forwarded, ",")
+		if len(ips) > 0 {
+			ip = strings.TrimSpace(ips[0])
+			if ip == "127.0.0.1" || ip == "::1" {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
+// adminMiddleware restricts admin routes to localhost only
+func adminMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !isLocalhost(r) {
+			http.Error(w, "Forbidden: Admin interface is only accessible from localhost", http.StatusForbidden)
+			return
+		}
 		next.ServeHTTP(w, r)
 	})
 }

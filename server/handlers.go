@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/gorilla/mux"
@@ -152,4 +153,68 @@ func respondWithJSON(w http.ResponseWriter, status int, data interface{}) {
 // respondWithError writes an error response
 func respondWithError(w http.ResponseWriter, status int, message string) {
 	respondWithJSON(w, status, map[string]string{"error": message})
+}
+
+// Admin handlers
+
+// adminIndexHandler serves the admin interface
+func adminIndexHandler(w http.ResponseWriter, r *http.Request) {
+	data, err := os.ReadFile("./admin/index.html")
+	if err != nil {
+		http.Error(w, "Admin interface not found", http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write(data)
+}
+
+// adminGetDevices returns all devices for admin (includes certificate)
+func (s *Server) adminGetDevices(w http.ResponseWriter, r *http.Request) {
+	devices := make([]Device, 0, len(s.store.devices))
+	for _, d := range s.store.devices {
+		devices = append(devices, *d)
+	}
+	respondWithJSON(w, http.StatusOK, map[string]interface{}{
+		"devices": devices,
+	})
+}
+
+// adminDeleteDevice handles DELETE /api/admin/devices/{id}
+func (s *Server) adminDeleteDevice(w http.ResponseWriter, r *http.Request) {
+	vars := mux.Vars(r)
+	id := vars["id"]
+
+	device, exists := s.store.Get(id)
+	if !exists {
+		respondWithError(w, http.StatusNotFound, "Device not found")
+		return
+	}
+
+	s.store.Remove(id)
+
+	respondWithJSON(w, http.StatusOK, map[string]string{
+		"message": "Device deleted",
+		"name":    device.Name,
+	})
+}
+
+// adminGetDeviceCertificate handles GET /api/admin/devices/{id}/certificate
+func (s *Server) adminGetDeviceCertificate(w http.ResponseWriter, r *http.Request) {
+	vars := mux.Vars(r)
+	id := vars["id"]
+
+	device, exists := s.store.Get(id)
+	if !exists {
+		respondWithError(w, http.StatusNotFound, "Device not found")
+		return
+	}
+
+	respondWithJSON(w, http.StatusOK, map[string]interface{}{
+		"id":          device.ID,
+		"name":        device.Name,
+		"fingerprint": device.Fingerprint,
+		"certificate": device.Certificate,
+		"registeredAt": device.RegisteredAt.Format(time.RFC3339),
+		"lastSeen":    device.LastSeen.Format(time.RFC3339),
+	})
 }
