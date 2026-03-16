@@ -6,10 +6,12 @@ class MessagingService: ObservableObject {
 
     @Published var connectedPeers: Set<String> = []
     @Published var connectionStatus: [String: ConnectionStatus] = [:]
+    @Published var isOnline: Bool = false  // Device's own online status
 
     private var sockets: [String: Starscream.WebSocket] = [:]
     private var listeners: [String: (Message) -> Void] = [:]
     private var pendingMessages: [String: [Message]] = [:]
+    private var selfSocket: Starscream.WebSocket?  // Socket for self (online status)
 
     private let queue = DispatchQueue(label: "com.securechat.messaging")
 
@@ -24,6 +26,44 @@ class MessagingService: ObservableObject {
     private init() {}
 
     // MARK: - Connection Management
+
+    /// Connect to server to show device as online (for self-status)
+    func connectToServerAsSelf() {
+        guard let deviceId = deviceId else {
+            print("No device ID available for self-connection")
+            return
+        }
+
+        // Already connected
+        if selfSocket != nil && isOnline {
+            return
+        }
+
+        let wsURL = serverURL.replacingOccurrences(of: "http://", with: "ws://")
+        let urlString = "\(wsURL)/ws/connect/\(deviceId)"
+
+        guard let url = URL(string: urlString) else {
+            print("Invalid WebSocket URL: \(urlString)")
+            return
+        }
+
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 10
+
+        let socket = Starscream.WebSocket(request: request)
+        socket.delegate = self
+        selfSocket = socket
+        socket.connect()
+
+        print("Connecting to server as self for online status...")
+    }
+
+    /// Disconnect from server (device goes offline)
+    func disconnectFromServer() {
+        selfSocket?.disconnect()
+        selfSocket = nil
+        isOnline = false
+    }
 
     func connect(to device: Device, onMessage: @escaping (Message) -> Void) {
         // Store message handler
@@ -204,6 +244,14 @@ class MessagingService: ObservableObject {
 
 extension MessagingService: WebSocketDelegate {
     func didReceive(event: WebSocketEvent, client: any WebSocketClient) {
+        // Check if this is the selfSocket (for online status)
+        let isSelfSocket = (client as? Starscream.WebSocket) === selfSocket
+
+        if isSelfSocket {
+            handleSelfSocketEvent(event)
+            return
+        }
+
         // Find which device this socket belongs to
         guard let deviceFingerprint = sockets.first(where: { $0.value === client as? Starscream.WebSocket })?.key else {
             return
@@ -218,7 +266,67 @@ extension MessagingService: WebSocketDelegate {
                 self.connectedPeers.insert(fingerprint)
                 print("WebSocket connected for: \(fingerprint)")
 
-                // Send any pending messages
+            // MARK: - Self Socket Events (Online Status)
+
+    private func handleSelfSocketEvent(_ event: WebSocketEvent) {
+        switch event {
+        case .connected(_):
+            DispatchQueue.main.async { [weak self] in
+                self?.isOnline = true
+                print("Self WebSocket connected - device is online")
+            }
+
+        case .disconnected(let reason, let code):
+            DispatchQueue.main.async { [weak self] in
+                self?.isOnline = false
+                print("Self WebSocket disconnected: \(reason) (\(code))")
+            }
+
+        case .text(let text):
+            handleIncomingMessage(text, from: "self")
+
+        case .binary(let data):
+            if let text = String(data: data, encoding: .utf8) {
+                handleIncomingMessage(text, from: "self")
+            }
+
+        case .ping(_):
+            break  // Ignore pings for self
+
+        case .pong(_):
+            print("Pong received for self")
+
+        case .viabilityChanged(let viable):
+            if !viable {
+                DispatchQueue.main.async { [weak self] in
+                    self?.isOnline = false
+                }
+            }
+
+        case .reconnectSuggested(let suggested):
+            if suggested {
+                print("Reconnection suggested for self")
+            }
+
+        case .cancelled:
+            DispatchQueue.main.async { [weak self] in
+                self?.isOnline = false
+            }
+
+        case .error(let error):
+            DispatchQueue.main.async { [weak self] in
+                self?.isOnline = false
+                print("Self WebSocket error: \(String(describing: error))")
+            }
+
+        case .peerClosed:
+            DispatchQueue.main.async { [weak self] in
+                self?.isOnline = false
+            }
+        }
+    }
+
+    // MARK: - Send any pending messages
                 if let pending = self.pendingMessages[fingerprint] {
                     for message in pending {
                         let wsMessage = WebSocketMessage(

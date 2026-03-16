@@ -36,6 +36,9 @@ class AppState: ObservableObject {
     func completeOnboarding() {
         userDefaults.set(true, forKey: "isOnboardingComplete")
         isOnboardingComplete = true
+
+        // Connect to server to show device as online
+        MessagingService.shared.connectToServerAsSelf()
     }
 
     func loadTrustedDevices() {
@@ -90,6 +93,9 @@ class AppState: ObservableObject {
             // Save device ID if registered
             userDefaults.set(id, forKey: "deviceId")
             print("Device is registered with ID: \(id)")
+
+            // Connect to server to show device as online
+            MessagingService.shared.connectToServerAsSelf()
         }
 
         isCheckingRegistration = false
