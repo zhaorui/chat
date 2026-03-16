@@ -275,7 +275,7 @@ namespace SecureDeviceChat
         private void ShowOnboarding()
         {
             var onboardingWindow = new OnboardingWindow();
-            onboardingWindow.Owner = this;
+            // Note: Cannot set Owner here because MainWindow hasn't been shown yet
             if (onboardingWindow.ShowDialog() == true)
             {
                 AppSettings.Default.IsOnboardingComplete = true;
