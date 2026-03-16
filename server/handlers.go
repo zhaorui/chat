@@ -90,13 +90,18 @@ func (s *Server) DeleteDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Notify device via WebSocket if connected
+	// Notify device via WebSocket if connected and close connection
 	if client, exists := s.hub.GetClient(id); exists {
 		notification, _ := json.Marshal(map[string]interface{}{
 			"type":    "device_deleted",
 			"message": "Your device has been removed from the server",
 		})
 		client.Send <- notification
+
+		// Close the WebSocket connection
+		go func() {
+			s.hub.unregister <- client
+		}()
 	}
 
 	s.store.Remove(id)
@@ -228,6 +233,20 @@ func (s *Server) adminDeleteDevice(w http.ResponseWriter, r *http.Request) {
 	if !exists {
 		respondWithError(w, http.StatusNotFound, "Device not found")
 		return
+	}
+
+	// Notify device via WebSocket if connected and close connection
+	if client, exists := s.hub.GetClient(id); exists {
+		notification, _ := json.Marshal(map[string]interface{}{
+			"type":    "device_deleted",
+			"message": "Your device has been removed from the server",
+		})
+		client.Send <- notification
+
+		// Close the WebSocket connection
+		go func() {
+			s.hub.unregister <- client
+		}()
 	}
 
 	s.store.Remove(id)
