@@ -133,6 +133,37 @@ struct RegisterDeviceView: View {
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, Constants.UI.Spacing.xl)
 
+            // Server URL Input
+            VStack(alignment: .leading, spacing: Constants.UI.Spacing.s) {
+                Text("Server Address")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+
+                HStack {
+                    TextField("http://localhost:8080", text: $viewModel.serverURL)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 250)
+
+                    Button(action: {
+                        viewModel.checkServerConnection()
+                    }) {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(viewModel.isProcessing)
+                }
+
+                if viewModel.isServerReachable == true {
+                    Text("Server reachable")
+                        .font(.caption)
+                        .foregroundColor(.accentGreen)
+                } else if viewModel.isServerReachable == false {
+                    Text("Cannot reach server")
+                        .font(.caption)
+                        .foregroundColor(.dangerRed)
+                }
+            }
+
             if let error = viewModel.errorMessage {
                 Text(error)
                     .foregroundColor(.dangerRed)

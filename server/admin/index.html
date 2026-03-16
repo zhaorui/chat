@@ -146,6 +146,24 @@
             justify-content: flex-end;
         }
 
+        .status-badge {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 500;
+        }
+
+        .status-online {
+            background: #d4edda;
+            color: #155724;
+        }
+
+        .status-offline {
+            background: #f8d7da;
+            color: #721c24;
+        }
+
         .btn {
             padding: 8px 16px;
             border-radius: 8px;
@@ -350,7 +368,7 @@
                 devices = data.devices || [];
 
                 document.getElementById('totalDevices').textContent = devices.length;
-                document.getElementById('onlineDevices').textContent = '-';
+                document.getElementById('onlineDevices').textContent = data.onlineCount || 0;
 
                 if (devices.length === 0) {
                     listEl.innerHTML = `
@@ -368,7 +386,7 @@
 
                 listEl.innerHTML = devices.map(d => `
                     <div class="device-item">
-                        <div class="device-name">${escapeHtml(d.name)}</div>
+                        <div class="device-name">${escapeHtml(d.name)} <span class="status-badge ${d.online ? 'status-online' : 'status-offline'}">${d.online ? '在线' : '离线'}</span></div>
                         <div class="device-fingerprint" title="${escapeHtml(d.fingerprint)}">${escapeHtml(d.fingerprint)}</div>
                         <div class="device-time">${formatTime(d.lastSeen)}</div>
                         <div class="device-actions">
@@ -399,6 +417,10 @@
                 <div class="detail-row">
                     <div class="detail-label">指纹</div>
                     <div class="detail-value mono">${escapeHtml(device.fingerprint)}</div>
+                </div>
+                <div class="detail-row">
+                    <div class="detail-label">状态</div>
+                    <div class="detail-value"><span class="status-badge ${device.online ? 'status-online' : 'status-offline'}">${device.online ? '在线' : '离线'}</span></div>
                 </div>
                 <div class="detail-row">
                     <div class="detail-label">最后活跃</div>

@@ -168,14 +168,45 @@ func adminIndexHandler(w http.ResponseWriter, r *http.Request) {
 	w.Write(data)
 }
 
-// adminGetDevices returns all devices for admin (includes certificate)
+// adminGetDevices returns all devices for admin (includes certificate and online status)
 func (s *Server) adminGetDevices(w http.ResponseWriter, r *http.Request) {
+	// Get online device IDs from WebSocket hub
+	onlineIDs := s.hub.GetOnlineClientIDs()
+	onlineSet := make(map[string]bool)
+	for _, id := range onlineIDs {
+		onlineSet[id] = true
+	}
+
 	devices := make([]Device, 0, len(s.store.devices))
 	for _, d := range s.store.devices {
 		devices = append(devices, *d)
 	}
+
+	// Convert to response with online status
+	type DeviceWithOnline struct {
+		ID          string `json:"id"`
+		Fingerprint string `json:"fingerprint"`
+		Name        string `json:"name"`
+		RegisteredAt string `json:"registeredAt"`
+		LastSeen    string `json:"lastSeen"`
+		Online      bool   `json:"online"`
+	}
+
+	result := make([]DeviceWithOnline, 0, len(devices))
+	for _, d := range devices {
+		result = append(result, DeviceWithOnline{
+			ID:          d.ID,
+			Fingerprint: d.Fingerprint,
+			Name:        d.Name,
+			RegisteredAt: d.RegisteredAt.Format(time.RFC3339),
+			LastSeen:    d.LastSeen.Format(time.RFC3339),
+			Online:      onlineSet[d.ID],
+		})
+	}
+
 	respondWithJSON(w, http.StatusOK, map[string]interface{}{
-		"devices": devices,
+		"devices":      result,
+		"onlineCount":  len(onlineIDs),
 	})
 }
 

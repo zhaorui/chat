@@ -32,9 +32,17 @@ class OnboardingViewModel: ObservableObject {
     @Published var errorMessage: String?
     @Published var certificateFingerprint: String?
     @Published var certificate: Certificate?
+    @Published var serverURL: String
+    @Published var isServerReachable: Bool?
 
     private let certificateService = CertificateService.shared
     private let discoveryService = DeviceDiscoveryService.shared
+    private let userDefaults = UserDefaults.standard
+
+    init() {
+        // Load saved server URL or use default
+        self.serverURL = userDefaults.string(forKey: "serverURL") ?? "http://localhost:8080"
+    }
 
     var canProceed: Bool {
         switch currentStep {
@@ -44,6 +52,18 @@ class OnboardingViewModel: ObservableObject {
             return certificate != nil
         case .complete:
             return true
+        }
+    }
+
+    func checkServerConnection() {
+        // Save the server URL first
+        userDefaults.set(serverURL, forKey: "serverURL")
+
+        Task {
+            let reachable = await NetworkService.shared.checkServerConnection()
+            await MainActor.run {
+                isServerReachable = reachable
+            }
         }
     }
 
@@ -72,12 +92,16 @@ class OnboardingViewModel: ObservableObject {
     func registerWithServer() {
         isProcessing = true
         errorMessage = nil
+        isServerReachable = nil
+
+        // Save server URL before registration
+        userDefaults.set(serverURL, forKey: "serverURL")
 
         Task {
             do {
                 if let deviceId = try await discoveryService.registerCurrentDevice() {
                     // Save device ID to UserDefaults for WebSocket connection
-                    UserDefaults.standard.set(deviceId, forKey: "deviceId")
+                    userDefaults.set(deviceId, forKey: "deviceId")
 
                     await MainActor.run {
                         isProcessing = false
