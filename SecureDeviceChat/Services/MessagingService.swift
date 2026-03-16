@@ -201,6 +201,9 @@ class MessagingService: ObservableObject {
 
     // MARK: - Message Handling
 
+    /// Callback when device is deleted from server
+    var onDeviceDeleted: (() -> Void)?
+
     private func handleIncomingMessage(_ text: String, from fingerprint: String) {
         guard let data = text.data(using: .utf8),
               let wsMsg = try? JSONDecoder().decode(WebSocketMessage.self, from: data) else {
@@ -233,6 +236,13 @@ class MessagingService: ObservableObject {
         case "pong":
             // Ping response received
             print("Pong received")
+
+        case "device_deleted":
+            // Device was deleted from server
+            print("Device deleted from server: \(wsMsg.content)")
+            DispatchQueue.main.async { [weak self] in
+                self?.onDeviceDeleted?()
+            }
 
         default:
             print("Unknown message type: \(wsMsg.type)")

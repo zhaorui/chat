@@ -31,6 +31,22 @@ class AppState: ObservableObject {
         Task {
             await checkRegistrationOnStartup()
         }
+
+        // Setup callback for device deletion
+        MessagingService.shared.onDeviceDeleted = { [weak self] in
+            DispatchQueue.main.async {
+                self?.handleDeviceDeleted()
+            }
+        }
+    }
+
+    /// Handle when device is deleted from server
+    private func handleDeviceDeleted() {
+        print("Device was deleted from server, resetting onboarding")
+        resetOnboarding()
+
+        // Show alert (would need to be handled by UI)
+        isOnboardingComplete = false
     }
 
     func completeOnboarding() {

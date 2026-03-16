@@ -90,6 +90,15 @@ func (s *Server) DeleteDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Notify device via WebSocket if connected
+	if client, exists := s.hub.GetClient(id); exists {
+		notification, _ := json.Marshal(map[string]interface{}{
+			"type":    "device_deleted",
+			"message": "Your device has been removed from the server",
+		})
+		client.Send <- notification
+	}
+
 	s.store.Remove(id)
 
 	respondWithJSON(w, http.StatusOK, map[string]string{
