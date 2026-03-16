@@ -150,7 +150,8 @@ class MessagingService: ObservableObject {
             from: message.senderFingerprint,
             to: message.receiverFingerprint,
             content: message.content,
-            timestamp: Int64(message.timestamp.timeIntervalSince1970 * 1000)
+            timestamp: Int64(message.timestamp.timeIntervalSince1970 * 1000),
+            message: nil
         )
 
         guard let jsonData = try? JSONEncoder().encode(wsMessage),
@@ -212,15 +213,21 @@ class MessagingService: ObservableObject {
 
         switch wsMsg.type {
         case "chat":
+            guard let from = wsMsg.from,
+                  let to = wsMsg.to,
+                  let content = wsMsg.content,
+                  let timestamp = wsMsg.timestamp else {
+                return
+            }
             let message = Message(
-                senderFingerprint: wsMsg.from,
-                receiverFingerprint: wsMsg.to,
-                content: wsMsg.content,
-                timestamp: Date(timeIntervalSince1970: TimeInterval(wsMsg.timestamp) / 1000),
+                senderFingerprint: from,
+                receiverFingerprint: to,
+                content: content,
+                timestamp: Date(timeIntervalSince1970: TimeInterval(timestamp) / 1000),
                 status: .delivered
             )
 
-            if let handler = listeners[wsMsg.from] {
+            if let handler = listeners[from] {
                 DispatchQueue.main.async {
                     handler(message)
                 }
@@ -228,10 +235,10 @@ class MessagingService: ObservableObject {
 
         case "delivered":
             // Message was delivered, could update UI
-            print("Message delivered to: \(wsMsg.to)")
+            print("Message delivered to: \(wsMsg.to ?? "")")
 
         case "error":
-            print("Error from server: \(wsMsg.content)")
+            print("Error from server: \(wsMsg.content ?? "")")
 
         case "pong":
             // Ping response received
@@ -239,7 +246,7 @@ class MessagingService: ObservableObject {
 
         case "device_deleted":
             // Device was deleted from server
-            print("Device deleted from server: \(wsMsg.content)")
+            print("Device deleted from server: \(wsMsg.message ?? "unknown")")
             DispatchQueue.main.async { [weak self] in
                 self?.onDeviceDeleted?()
             }
@@ -344,7 +351,8 @@ extension MessagingService: WebSocketDelegate {
                             from: message.senderFingerprint,
                             to: message.receiverFingerprint,
                             content: message.content,
-                            timestamp: Int64(message.timestamp.timeIntervalSince1970 * 1000)
+                            timestamp: Int64(message.timestamp.timeIntervalSince1970 * 1000),
+                            message: nil
                         )
                         if let jsonData = try? JSONEncoder().encode(wsMessage),
                            let jsonString = String(data: jsonData, encoding: .utf8) {
@@ -415,10 +423,11 @@ extension MessagingService: WebSocketDelegate {
 
 struct WebSocketMessage: Codable {
     let type: String
-    let from: String
-    let to: String
-    let content: String
-    let timestamp: Int64
+    let from: String?
+    let to: String?
+    let content: String?
+    let timestamp: Int64?
+    let message: String?  // For device_deleted messages
 }
 
 enum ConnectionStatus: String {
