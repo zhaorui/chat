@@ -117,6 +117,38 @@ class NetworkService {
             return false
         }
     }
+
+    // MARK: - Check Device Registration
+
+    func checkDeviceRegistration(fingerprint: String) async -> (registered: Bool, deviceId: String?) {
+        let encodedFingerprint = fingerprint.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? fingerprint
+        let url = URL(string: "\(baseURL)/api/devices/by-fingerprint/\(encodedFingerprint)")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+
+        do {
+            let (data, response) = try await session.data(for: request)
+            guard let httpResponse = response as? HTTPURLResponse else {
+                return (false, nil)
+            }
+
+            if httpResponse.statusCode == 200 {
+                struct DeviceResponse: Codable {
+                    let id: String
+                    let fingerprint: String
+                    let name: String
+                    let lastSeen: String
+                }
+                let deviceResponse = try JSONDecoder().decode(DeviceResponse.self, from: data)
+                return (true, deviceResponse.id)
+            } else if httpResponse.statusCode == 404 {
+                return (false, nil)
+            }
+            return (false, nil)
+        } catch {
+            return (false, nil)
+        }
+    }
 }
 
 enum NetworkError: LocalizedError {

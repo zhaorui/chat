@@ -15,6 +15,7 @@ struct SecureDeviceChatApp: App {
 
 class AppState: ObservableObject {
     @Published var isOnboardingComplete: Bool
+    @Published var isCheckingRegistration: Bool = true
     @Published var currentDevice: Device?
     @Published var trustedDevices: [Device] = []
     @Published var availableDevices: [Device] = []
@@ -25,6 +26,11 @@ class AppState: ObservableObject {
     init() {
         self.isOnboardingComplete = userDefaults.bool(forKey: "isOnboardingComplete")
         loadTrustedDevices()
+
+        // Check registration on startup
+        Task {
+            await checkRegistrationOnStartup()
+        }
     }
 
     func completeOnboarding() {
@@ -53,5 +59,48 @@ class AppState: ObservableObject {
         if let data = try? JSONEncoder().encode(trustedDevices) {
             userDefaults.set(data, forKey: "trustedDevices")
         }
+    }
+
+    /// Check if device is registered on server on startup
+    /// If not registered, reset onboarding to force re-registration
+    @MainActor
+    func checkRegistrationOnStartup() async {
+        // Only check if onboarding was previously completed and certificate exists
+        guard isOnboardingComplete else {
+            isCheckingRegistration = false
+            return
+        }
+
+        guard CertificateService.shared.isCertificateAvailable,
+              let fingerprint = CertificateService.shared.currentFingerprint else {
+            // No certificate, reset onboarding
+            resetOnboarding()
+            isCheckingRegistration = false
+            return
+        }
+
+        // Check if device is registered on server
+        let (registered, deviceId) = await NetworkService.shared.checkDeviceRegistration(fingerprint: fingerprint)
+
+        if !registered {
+            // Not registered on server, reset onboarding
+            print("Device not registered on server, resetting onboarding")
+            resetOnboarding()
+        } else if let id = deviceId {
+            // Save device ID if registered
+            userDefaults.set(id, forKey: "deviceId")
+            print("Device is registered with ID: \(id)")
+        }
+
+        isCheckingRegistration = false
+    }
+
+    /// Reset onboarding state to force re-registration
+    private func resetOnboarding() {
+        userDefaults.set(false, forKey: "isOnboardingComplete")
+        userDefaults.removeObject(forKey: "deviceId")
+        userDefaults.removeObject(forKey: "trustedDevices")
+        isOnboardingComplete = false
+        trustedDevices = []
     }
 }

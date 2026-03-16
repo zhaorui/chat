@@ -5,7 +5,16 @@ struct ContentView: View {
 
     var body: some View {
         Group {
-            if appState.isOnboardingComplete {
+            if appState.isCheckingRegistration {
+                // Show loading while checking registration
+                VStack(spacing: 16) {
+                    ProgressView()
+                        .scaleEffect(1.5)
+                    Text("正在验证注册状态...")
+                        .foregroundColor(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if appState.isOnboardingComplete {
                 if CertificateService.shared.isCertificateAvailable {
                     MainView()
                 } else {
