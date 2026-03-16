@@ -238,35 +238,8 @@ class MessagingService: ObservableObject {
             print("Unknown message type: \(wsMsg.type)")
         }
     }
-}
 
-// MARK: - WebSocket Delegate
-
-extension MessagingService: WebSocketDelegate {
-    func didReceive(event: WebSocketEvent, client: any WebSocketClient) {
-        // Check if this is the selfSocket (for online status)
-        let isSelfSocket = (client as? Starscream.WebSocket) === selfSocket
-
-        if isSelfSocket {
-            handleSelfSocketEvent(event)
-            return
-        }
-
-        // Find which device this socket belongs to
-        guard let deviceFingerprint = sockets.first(where: { $0.value === client as? Starscream.WebSocket })?.key else {
-            return
-        }
-
-        switch event {
-        case .connected(_):
-            let fingerprint = deviceFingerprint
-            DispatchQueue.main.async { [weak self] in
-                guard let self = self else { return }
-                self.connectionStatus[fingerprint] = .connected
-                self.connectedPeers.insert(fingerprint)
-                print("WebSocket connected for: \(fingerprint)")
-
-            // MARK: - Self Socket Events (Online Status)
+    // MARK: - Self Socket Events (Online Status)
 
     private func handleSelfSocketEvent(_ event: WebSocketEvent) {
         switch event {
@@ -325,8 +298,35 @@ extension MessagingService: WebSocketDelegate {
             }
         }
     }
+}
 
-    // MARK: - Send any pending messages
+// MARK: - WebSocket Delegate
+
+extension MessagingService: WebSocketDelegate {
+    func didReceive(event: WebSocketEvent, client: any WebSocketClient) {
+        // Check if this is the selfSocket (for online status)
+        let isSelfSocket = (client as? Starscream.WebSocket) === selfSocket
+
+        if isSelfSocket {
+            handleSelfSocketEvent(event)
+            return
+        }
+
+        // Find which device this socket belongs to
+        guard let deviceFingerprint = sockets.first(where: { $0.value === client as? Starscream.WebSocket })?.key else {
+            return
+        }
+
+        switch event {
+        case .connected(_):
+            let fingerprint = deviceFingerprint
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self else { return }
+                self.connectionStatus[fingerprint] = .connected
+                self.connectedPeers.insert(fingerprint)
+                print("WebSocket connected for: \(fingerprint)")
+
+                // Send any pending messages
                 if let pending = self.pendingMessages[fingerprint] {
                     for message in pending {
                         let wsMessage = WebSocketMessage(
