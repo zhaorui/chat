@@ -17,9 +17,15 @@ namespace SecureDeviceChat
         private readonly Dictionary<string, Action<Message>> _listeners = new();
         private readonly Dictionary<string, CancellationTokenSource> _cancellationTokens = new();
         private string _serverUrl;
+        private ClientWebSocket? _selfSocket;
+        private CancellationTokenSource? _selfCancellationToken;
+        private string? _deviceId;
 
         public event Action<string, ConnectionStatus>? ConnectionStatusChanged;
         public event Action<Message>? MessageReceived;
+        public event Action? DeviceDeleted;
+
+        public bool IsOnline { get; private set; }
 
         private MessagingService()
         {
@@ -28,11 +34,144 @@ namespace SecureDeviceChat
             {
                 _serverUrl = "http://localhost:8080";
             }
+            _deviceId = AppSettings.Default.DeviceId;
         }
 
         public void SetServerUrl(string url)
         {
             _serverUrl = url;
+        }
+
+        /// Connect to server to show device as online
+        public async void ConnectToServerAsSelf()
+        {
+            if (string.IsNullOrEmpty(_deviceId))
+            {
+                Console.WriteLine("No device ID available for self-connection");
+                return;
+            }
+
+            // Already connected
+            if (_selfSocket != null && IsOnline)
+            {
+                return;
+            }
+
+            var wsUrl = _serverUrl.Replace("http://", "ws://") + $"/ws/connect/{_deviceId}";
+            _selfSocket = new ClientWebSocket();
+            _selfCancellationToken = new CancellationTokenSource();
+
+            Console.WriteLine("Connecting to server as self for online status...");
+
+            try
+            {
+                await _selfSocket.ConnectAsync(new Uri(wsUrl), _selfCancellationToken.Token);
+
+                if (_selfSocket.State == WebSocketState.Open)
+                {
+                    IsOnline = true;
+                    Console.WriteLine("Self WebSocket connected - device is online");
+
+                    // Start receiving messages
+                    _ = ReceiveSelfMessagesAsync(_selfSocket, _selfCancellationToken.Token);
+                }
+            }
+            catch (Exception ex)
+            {
+                IsOnline = false;
+                Console.WriteLine($"Self WebSocket connection error: {ex.Message}");
+            }
+        }
+
+        private async Task ReceiveSelfMessagesAsync(ClientWebSocket ws, CancellationToken ct)
+        {
+            var buffer = new byte[4096];
+            var messageBuffer = new List<byte>();
+
+            try
+            {
+                while (ws.State == WebSocketState.Open && !ct.IsCancellationRequested)
+                {
+                    var result = await ws.ReceiveAsync(new ArraySegment<byte>(buffer), ct);
+
+                    if (result.MessageType == WebSocketMessageType.Close)
+                    {
+                        break;
+                    }
+
+                    messageBuffer.AddRange(buffer.AsSpan(0, result.Count).ToArray());
+
+                    if (result.EndOfMessage)
+                    {
+                        var text = Encoding.UTF8.GetString(messageBuffer.ToArray());
+                        HandleSelfMessage(text);
+                        messageBuffer.Clear();
+                    }
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Self receive error: {ex.Message}");
+            }
+            finally
+            {
+                IsOnline = false;
+                Console.WriteLine("Self WebSocket disconnected");
+            }
+        }
+
+        private void HandleSelfMessage(string text)
+        {
+            try
+            {
+                var wsMsg = JsonConvert.DeserializeObject<WebSocketMessage>(text);
+                if (wsMsg == null) return;
+
+                switch (wsMsg.type)
+                {
+                    case "device_deleted":
+                        Console.WriteLine($"Device deleted from server: {wsMsg.message}");
+                        System.Windows.Application.Current?.Dispatcher.Invoke(() =>
+                        {
+                            DeviceDeleted?.Invoke();
+                        });
+                        break;
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error handling self message: {ex.Message}");
+            }
+        }
+
+        /// Disconnect from server
+        public void DisconnectFromServer()
+        {
+            if (_selfCancellationToken != null)
+            {
+                _selfCancellationToken.Cancel();
+                _selfCancellationToken = null;
+            }
+
+            if (_selfSocket != null && _selfSocket.State == WebSocketState.Open)
+            {
+                try
+                {
+                    _selfSocket.CloseAsync(WebSocketCloseStatus.NormalClosure, "", CancellationToken.None).Wait(1000);
+                }
+                catch { }
+                _selfSocket = null;
+            }
+
+            IsOnline = false;
+        }
+
+        public void SetDeviceId(string deviceId)
+        {
+            _deviceId = deviceId;
+            AppSettings.Default.DeviceId = deviceId;
+            AppSettings.Default.Save();
         }
 
         public async void Connect(Device device, Action<Message> onMessage)

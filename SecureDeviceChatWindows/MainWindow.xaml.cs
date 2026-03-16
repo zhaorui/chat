@@ -43,12 +43,36 @@ namespace SecureDeviceChat
 
         private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
         {
-            // Auto-register if device ID not saved
+            // Check if device is registered on server
+            var fingerprint = CertificateService.Instance.CurrentFingerprint;
+            if (!string.IsNullOrEmpty(fingerprint))
+            {
+                var registeredDevice = await NetworkService.Instance.GetDeviceByFingerprintAsync(fingerprint);
+                if (registeredDevice == null)
+                {
+                    // Device not registered on server, reset onboarding
+                    MessageBox.Show("Device not registered on server. Please register again.", "Registration Required",
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
+                    ResetOnboarding();
+                    return;
+                }
+
+                // Save device ID
+                MessagingService.Instance.SetDeviceId(registeredDevice.Id);
+            }
+
+            // Register if device ID not saved
             var deviceId = AppSettings.Default.DeviceId;
             if (string.IsNullOrEmpty(deviceId))
             {
                 await RegisterCurrentDeviceAsync();
             }
+
+            // Connect to server to show device as online
+            MessagingService.Instance.ConnectToServerAsSelf();
+
+            // Handle device deletion
+            MessagingService.Instance.DeviceDeleted += OnDeviceDeleted;
 
             await RefreshDevicesAsync();
 
@@ -59,6 +83,22 @@ namespace SecureDeviceChat
             };
             _refreshTimer.Tick += async (s, args) => await RefreshDevicesAsync();
             _refreshTimer.Start();
+        }
+
+        private void OnDeviceDeleted()
+        {
+            // Device was deleted from server, reset onboarding
+            MessageBox.Show("Your device has been removed from the server. Please register again.", "Device Removed",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            ResetOnboarding();
+        }
+
+        private void ResetOnboarding()
+        {
+            AppSettings.Default.IsOnboardingComplete = false;
+            AppSettings.Default.DeviceId = "";
+            AppSettings.Default.Save();
+            ShowOnboarding();
         }
 
         private async Task RegisterCurrentDeviceAsync()
@@ -253,6 +293,8 @@ namespace SecureDeviceChat
         {
             _refreshTimer?.Stop();
             MessagingService.Instance.DisconnectAll();
+            MessagingService.Instance.DisconnectFromServer();
+            MessagingService.Instance.DeviceDeleted -= OnDeviceDeleted;
             base.OnClosed(e);
         }
     }
