@@ -1,0 +1,259 @@
+using System;
+using System.Collections.ObjectModel;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+
+namespace SecureDeviceChat
+{
+    public partial class MainWindow : Window
+    {
+        private ObservableCollection<Device> _devices = new();
+        private ObservableCollection<Message> _messages = new();
+        private Device? _selectedDevice;
+        private DispatcherTimer? _refreshTimer;
+
+        public MainWindow()
+        {
+            InitializeComponent();
+
+            DeviceList.ItemsSource = _devices;
+            MessagesList.ItemsSource = _messages;
+
+            // Check if onboarding is complete
+            if (!AppSettings.Default.IsOnboardingComplete)
+            {
+                ShowOnboarding();
+            }
+            else
+            {
+                // Check if certificate exists
+                if (!CertificateService.Instance.IsCertificateAvailable)
+                {
+                    ShowOnboarding();
+                }
+                else
+                {
+                    Loaded += MainWindow_Loaded;
+                }
+            }
+        }
+
+        private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
+        {
+            // Auto-register if device ID not saved
+            var deviceId = AppSettings.Default.DeviceId;
+            if (string.IsNullOrEmpty(deviceId))
+            {
+                await RegisterCurrentDeviceAsync();
+            }
+
+            await RefreshDevicesAsync();
+
+            // Start auto-refresh timer
+            _refreshTimer = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromSeconds(30)
+            };
+            _refreshTimer.Tick += async (s, args) => await RefreshDevicesAsync();
+            _refreshTimer.Start();
+        }
+
+        private async Task RegisterCurrentDeviceAsync()
+        {
+            try
+            {
+                var certService = CertificateService.Instance;
+                if (!certService.IsCertificateAvailable)
+                {
+                    certService.GenerateCertificate();
+                }
+
+                var fingerprint = certService.CurrentFingerprint;
+                var certificate = certService.GetCertificateForTransfer();
+
+                if (fingerprint != null && certificate != null)
+                {
+                    var response = await NetworkService.Instance.RegisterDeviceAsync(
+                        fingerprint,
+                        Environment.MachineName,
+                        certificate
+                    );
+
+                    if (!string.IsNullOrEmpty(response.id))
+                    {
+                        AppSettings.Default.DeviceId = response.id;
+                        AppSettings.Default.Save();
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Registration failed: {ex.Message}", "Error",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private async Task RefreshDevicesAsync()
+        {
+            try
+            {
+                var currentFingerprint = CertificateService.Instance.CurrentFingerprint;
+                var devices = await NetworkService.Instance.FetchDevicesAsync();
+
+                // Filter out current device
+                var otherDevices = devices
+                    .Where(d => d.Fingerprint != currentFingerprint)
+                    .ToList();
+
+                Application.Current.Dispatcher.Invoke(() =>
+                {
+                    _devices.Clear();
+                    foreach (var device in otherDevices)
+                    {
+                        _devices.Add(device);
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Failed to refresh devices: {ex.Message}");
+            }
+        }
+
+        private void DeviceList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            _selectedDevice = DeviceList.SelectedItem as Device;
+
+            if (_selectedDevice != null)
+            {
+                ShowChatView();
+                ConnectToDevice();
+            }
+            else
+            {
+                ShowEmptyState();
+            }
+        }
+
+        private void ShowChatView()
+        {
+            if (_selectedDevice == null) return;
+
+            EmptyState.Visibility = Visibility.Collapsed;
+            ChatView.Visibility = Visibility.Visible;
+
+            ChatHeaderName.Text = _selectedDevice.Name;
+            ChatHeaderFingerprint.Text = _selectedDevice.Fingerprint;
+
+            _messages.Clear();
+        }
+
+        private void ShowEmptyState()
+        {
+            EmptyState.Visibility = Visibility.Visible;
+            ChatView.Visibility = Visibility.Collapsed;
+        }
+
+        private void ConnectToDevice()
+        {
+            if (_selectedDevice == null) return;
+
+            MessagingService.Instance.Connect(_selectedDevice, OnMessageReceived);
+        }
+
+        private void OnMessageReceived(Message message)
+        {
+            // Add message to the list if it matches the current chat
+            if (_selectedDevice != null &&
+                (message.SenderFingerprint == _selectedDevice.Fingerprint ||
+                 message.ReceiverFingerprint == _selectedDevice.Fingerprint))
+            {
+                _messages.Add(message);
+                ScrollToBottom();
+            }
+        }
+
+        private async void SendMessage_Click(object sender, RoutedEventArgs e)
+        {
+            await SendMessageAsync();
+        }
+
+        private async void MessageInput_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+        {
+            if (e.Key == System.Windows.Input.Key.Enter)
+            {
+                await SendMessageAsync();
+            }
+        }
+
+        private async Task SendMessageAsync()
+        {
+            if (_selectedDevice == null) return;
+
+            var content = MessageInput.Text.Trim();
+            if (string.IsNullOrEmpty(content)) return;
+
+            MessageInput.Text = "";
+
+            try
+            {
+                var message = await MessagingService.Instance.SendEncryptedMessageAsync(content, _selectedDevice);
+                message.SenderFingerprint = CertificateService.Instance.CurrentFingerprint ?? "";
+                _messages.Add(message);
+                ScrollToBottom();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Failed to send message: {ex.Message}", "Error",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void ScrollToBottom()
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                MessagesScrollViewer.ScrollToEnd();
+            }), DispatcherPriority.Background);
+        }
+
+        private async void RefreshDevices_Click(object sender, RoutedEventArgs e)
+        {
+            await RefreshDevicesAsync();
+        }
+
+        private void Settings_Click(object sender, RoutedEventArgs e)
+        {
+            var settingsWindow = new SettingsWindow();
+            settingsWindow.Owner = this;
+            settingsWindow.ShowDialog();
+        }
+
+        private void ShowOnboarding()
+        {
+            var onboardingWindow = new OnboardingWindow();
+            onboardingWindow.Owner = this;
+            if (onboardingWindow.ShowDialog() == true)
+            {
+                AppSettings.Default.IsOnboardingComplete = true;
+                AppSettings.Default.Save();
+
+                Loaded += MainWindow_Loaded;
+            }
+            else
+            {
+                Close();
+            }
+        }
+
+        protected override void OnClosed(EventArgs e)
+        {
+            _refreshTimer?.Stop();
+            MessagingService.Instance.DisconnectAll();
+            base.OnClosed(e);
+        }
+    }
+}

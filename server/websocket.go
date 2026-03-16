@@ -78,6 +78,17 @@ func (h *WebSocketHub) GetClient(deviceID string) (*Client, bool) {
 	return client, exists
 }
 
+func (h *WebSocketHub) GetOnlineClientIDs() []string {
+	h.mutex.RLock()
+	defer h.mutex.RUnlock()
+
+	ids := make([]string, 0, len(h.clients))
+	for id := range h.clients {
+		ids = append(ids, id)
+	}
+	return ids
+}
+
 func (h *WebSwitch) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	vars := mux.Vars(r)
 	deviceID := vars["deviceId"]
@@ -146,7 +157,11 @@ func (c *Client) readPump() {
 		case "chat":
 			c.handleChatMessage(wsMsg)
 		case "ping":
-			c.Hub.broadcast <- []byte(`{"type":"pong"}`)
+			// Send pong only to the sender, not broadcast to everyone
+			pongMsg, _ := json.Marshal(map[string]interface{}{
+				"type": "pong",
+			})
+			c.Send <- pongMsg
 		}
 	}
 }
@@ -215,8 +230,7 @@ type WebSwitch struct {
 	hub    *WebSocketHub
 }
 
-func NewWebSwitch(server *Server) *WebSwitch {
-	hub := NewWebSocketHub()
+func NewWebSwitch(server *Server, hub *WebSocketHub) *WebSwitch {
 	go hub.Run()
 
 	return &WebSwitch{

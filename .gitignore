@@ -10,6 +10,7 @@ SecureDeviceChat.xcodeproj/project.xcworkspace/xcuserdata/
 
 # XcodeGen
 *.xcodeproj/
+!SecureDeviceChat.xcodeproj/
 
 # Swift Package Manager
 .swiftpm/
@@ -35,3 +36,17 @@ logs/
 
 # OS
 Thumbs.db
+
+# Go
+server/securechat-server
+server/server
+*.exe
+
+# .NET build artifacts
+SecureDeviceChatWindows/bin/
+SecureDeviceChatWindows/publish/
+SecureDeviceChatWindows/publish-fd/
+SecureDeviceChatWindows/obj/
+
+# Runtime data
+server/device_store.json

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"os"
 	"time"
 
 	"github.com/google/uuid"
@@ -122,6 +124,42 @@ func (s *DeviceStore) Remove(id string) {
 		delete(s.devicesByFingerprint, device.Fingerprint)
 		delete(s.devices, id)
 	}
+}
+
+func (s *DeviceStore) ClearAll() {
+	s.devices = make(map[string]*Device)
+	s.devicesByFingerprint = make(map[string]*Device)
+}
+
+// SaveToFile saves the device store to a JSON file
+func (s *DeviceStore) SaveToFile(filename string) error {
+	data, err := json.MarshalIndent(s.devices, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filename, data, 0644)
+}
+
+// LoadFromFile loads the device store from a JSON file
+func (s *DeviceStore) LoadFromFile(filename string) error {
+	data, err := os.ReadFile(filename)
+	if err != nil {
+		return err
+	}
+
+	var devices map[string]*Device
+	if err := json.Unmarshal(data, &devices); err != nil {
+		return err
+	}
+
+	s.devices = devices
+	// Rebuild index
+	s.devicesByFingerprint = make(map[string]*Device)
+	for _, d := range devices {
+		s.devicesByFingerprint[d.Fingerprint] = d
+	}
+
+	return nil
 }
 
 // GenerateDeviceID generates a new device ID

@@ -1,5 +1,4 @@
 import Foundation
-import Network
 import Starscream
 
 class MessagingService: ObservableObject {
@@ -8,11 +7,19 @@ class MessagingService: ObservableObject {
     @Published var connectedPeers: Set<String> = []
     @Published var connectionStatus: [String: ConnectionStatus] = [:]
 
-    private var connections: [String: NWConnection] = [:]
     private var sockets: [String: Starscream.WebSocket] = [:]
     private var listeners: [String: (Message) -> Void] = [:]
+    private var pendingMessages: [String: [Message]] = [:]
 
     private let queue = DispatchQueue(label: "com.securechat.messaging")
+
+    private var serverURL: String {
+        UserDefaults.standard.string(forKey: "serverURL") ?? "http://localhost:8080"
+    }
+
+    private var deviceId: String? {
+        UserDefaults.standard.string(forKey: "deviceId")
+    }
 
     private init() {}
 
@@ -22,29 +29,54 @@ class MessagingService: ObservableObject {
         // Store message handler
         listeners[device.fingerprint] = onMessage
 
-        // For demo purposes, use WebSocket
-        // In production, this would use NWConnection with TLS
+        // Check if already connected
+        if sockets[device.fingerprint] != nil {
+            return
+        }
+
         connectViaWebSocket(to: device)
     }
 
     private func connectViaWebSocket(to device: Device) {
-        // In a real implementation, this would establish a secure connection
-        // using the device's certificate for mutual TLS
-
-        // For now, we'll simulate a connection
-        connectionStatus[device.fingerprint] = .connecting
-
-        // Simulate connection after a short delay
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-            self?.connectionStatus[device.fingerprint] = .connected
-            self?.connectedPeers.insert(device.fingerprint)
+        guard let deviceId = getDeviceId(for: device) else {
+            print("Failed to get device ID for: \(device.name)")
+            connectionStatus[device.fingerprint] = .error
+            return
         }
+
+        // Convert http to ws
+        let wsURL = serverURL.replacingOccurrences(of: "http://", with: "ws://")
+        let urlString = "\(wsURL)/ws/connect/\(deviceId)"
+
+        guard let url = URL(string: urlString) else {
+            print("Invalid WebSocket URL: \(urlString)")
+            connectionStatus[device.fingerprint] = .error
+            return
+        }
+
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 10
+
+        let socket = Starscream.WebSocket(request: request)
+        socket.delegate = self
+
+        connectionStatus[device.fingerprint] = .connecting
+        sockets[device.fingerprint] = socket
+        socket.connect()
+    }
+
+    private func getDeviceId(for device: Device) -> String? {
+        // First try to get from UserDefaults if device was registered
+        if let savedDeviceId = UserDefaults.standard.string(forKey: "deviceId") {
+            return savedDeviceId
+        }
+
+        // Otherwise, we need to fetch the device from server to get its ID
+        // For now, use the device's id from the Device object
+        return device.id.isEmpty ? nil : device.id
     }
 
     func disconnect(from device: Device) {
-        connections[device.fingerprint]?.cancel()
-        connections.removeValue(forKey: device.fingerprint)
-
         sockets[device.fingerprint]?.disconnect()
         sockets.removeValue(forKey: device.fingerprint)
 
@@ -55,12 +87,10 @@ class MessagingService: ObservableObject {
     }
 
     func disconnectAll() {
-        for fingerprint in connectedPeers {
-            connections[fingerprint]?.cancel()
-            sockets[fingerprint]?.disconnect()
+        for (_, socket) in sockets {
+            socket.disconnect()
         }
 
-        connections.removeAll()
         sockets.removeAll()
         listeners.removeAll()
         connectedPeers.removeAll()
@@ -74,21 +104,24 @@ class MessagingService: ObservableObject {
             throw MessagingError.notConnected
         }
 
-        // In a real implementation, this would:
-        // 1. Encrypt the message using the device's public key
-        // 2. Send via the established TLS connection
-        // 3. Wait for acknowledgment
+        // Send via WebSocket
+        let wsMessage = WebSocketMessage(
+            type: "chat",
+            from: message.senderFingerprint,
+            to: message.receiverFingerprint,
+            content: message.content,
+            timestamp: Int64(message.timestamp.timeIntervalSince1970 * 1000)
+        )
 
-        // Simulate sending
-        try await Task.sleep(nanoseconds: 200_000_000) // 0.2 seconds
+        guard let jsonData = try? JSONEncoder().encode(wsMessage),
+              let jsonString = String(data: jsonData, encoding: .utf8) else {
+            throw MessagingError.sendFailed
+        }
 
-        // Notify sender of success
-        await MainActor.run {
-            if let handler = listeners[message.receiverFingerprint] {
-                var deliveredMessage = message
-                deliveredMessage.status = .delivered
-                handler(deliveredMessage)
-            }
+        if let socket = sockets[device.fingerprint] {
+            socket.write(string: jsonString)
+        } else {
+            throw MessagingError.notConnected
         }
     }
 
@@ -125,6 +158,149 @@ class MessagingService: ObservableObject {
     func getConnectionStatus(for fingerprint: String) -> ConnectionStatus {
         connectionStatus[fingerprint] ?? .disconnected
     }
+
+    // MARK: - Message Handling
+
+    private func handleIncomingMessage(_ text: String, from fingerprint: String) {
+        guard let data = text.data(using: .utf8),
+              let wsMsg = try? JSONDecoder().decode(WebSocketMessage.self, from: data) else {
+            return
+        }
+
+        switch wsMsg.type {
+        case "chat":
+            let message = Message(
+                senderFingerprint: wsMsg.from,
+                receiverFingerprint: wsMsg.to,
+                content: wsMsg.content,
+                timestamp: Date(timeIntervalSince1970: TimeInterval(wsMsg.timestamp) / 1000),
+                status: .delivered
+            )
+
+            if let handler = listeners[wsMsg.from] {
+                DispatchQueue.main.async {
+                    handler(message)
+                }
+            }
+
+        case "delivered":
+            // Message was delivered, could update UI
+            print("Message delivered to: \(wsMsg.to)")
+
+        case "error":
+            print("Error from server: \(wsMsg.content)")
+
+        case "pong":
+            // Ping response received
+            print("Pong received")
+
+        default:
+            print("Unknown message type: \(wsMsg.type)")
+        }
+    }
+}
+
+// MARK: - WebSocket Delegate
+
+extension MessagingService: WebSocketDelegate {
+    func didReceive(event: WebSocketEvent, client: any WebSocketClient) {
+        // Find which device this socket belongs to
+        guard let deviceFingerprint = sockets.first(where: { $0.value === client as? Starscream.WebSocket })?.key else {
+            return
+        }
+
+        switch event {
+        case .connected(_):
+            let fingerprint = deviceFingerprint
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self else { return }
+                self.connectionStatus[fingerprint] = .connected
+                self.connectedPeers.insert(fingerprint)
+                print("WebSocket connected for: \(fingerprint)")
+
+                // Send any pending messages
+                if let pending = self.pendingMessages[fingerprint] {
+                    for message in pending {
+                        let wsMessage = WebSocketMessage(
+                            type: "chat",
+                            from: message.senderFingerprint,
+                            to: message.receiverFingerprint,
+                            content: message.content,
+                            timestamp: Int64(message.timestamp.timeIntervalSince1970 * 1000)
+                        )
+                        if let jsonData = try? JSONEncoder().encode(wsMessage),
+                           let jsonString = String(data: jsonData, encoding: .utf8) {
+                            self.sockets[fingerprint]?.write(string: jsonString)
+                        }
+                    }
+                    self.pendingMessages[fingerprint] = []
+                }
+            }
+
+        case .disconnected(let reason, let code):
+            DispatchQueue.main.async { [weak self] in
+                self?.connectionStatus[deviceFingerprint] = .disconnected
+                self?.connectedPeers.remove(deviceFingerprint)
+                print("WebSocket disconnected: \(reason) (\(code))")
+            }
+
+        case .text(let text):
+            handleIncomingMessage(text, from: deviceFingerprint)
+
+        case .binary(let data):
+            if let text = String(data: data, encoding: .utf8) {
+                handleIncomingMessage(text, from: deviceFingerprint)
+            }
+
+        case .ping(_):
+            // Respond to ping
+            client.write(pong: Data())
+
+        case .pong(_):
+            print("Pong received for: \(deviceFingerprint)")
+
+        case .viabilityChanged(let viable):
+            if !viable {
+                DispatchQueue.main.async { [weak self] in
+                    self?.connectionStatus[deviceFingerprint] = .error
+                }
+            }
+
+        case .reconnectSuggested(let suggested):
+            if suggested {
+                // Try to reconnect
+                print("Reconnection suggested for: \(deviceFingerprint)")
+            }
+
+        case .cancelled:
+            DispatchQueue.main.async { [weak self] in
+                self?.connectionStatus[deviceFingerprint] = .disconnected
+                self?.connectedPeers.remove(deviceFingerprint)
+            }
+
+        case .error(let error):
+            DispatchQueue.main.async { [weak self] in
+                self?.connectionStatus[deviceFingerprint] = .error
+                print("WebSocket error for \(deviceFingerprint): \(String(describing: error))")
+            }
+
+        case .peerClosed:
+            DispatchQueue.main.async { [weak self] in
+                self?.connectionStatus[deviceFingerprint] = .disconnected
+                self?.connectedPeers.remove(deviceFingerprint)
+            }
+        }
+    }
+}
+
+// MARK: - Helper Types
+
+struct WebSocketMessage: Codable {
+    let type: String
+    let from: String
+    let to: String
+    let content: String
+    let timestamp: Int64
 }
 
 enum ConnectionStatus: String {

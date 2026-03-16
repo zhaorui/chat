@@ -75,13 +75,16 @@ class OnboardingViewModel: ObservableObject {
 
         Task {
             do {
-                let success = try await discoveryService.registerCurrentDevice()
+                if let deviceId = try await discoveryService.registerCurrentDevice() {
+                    // Save device ID to UserDefaults for WebSocket connection
+                    UserDefaults.standard.set(deviceId, forKey: "deviceId")
 
-                await MainActor.run {
-                    if success {
+                    await MainActor.run {
                         isProcessing = false
                         currentStep = .complete
-                    } else {
+                    }
+                } else {
+                    await MainActor.run {
                         errorMessage = "Registration failed"
                         isProcessing = false
                     }

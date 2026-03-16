@@ -1,0 +1,106 @@
+<Window x:Class="SecureDeviceChat.OnboardingWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Setup SecureDeviceChat" Height="450" Width="500"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize">
+    <Grid Margin="30">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Progress -->
+        <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,20">
+            <Ellipse Width="10" Height="10" Fill="#007AFF">
+                <Ellipse.Style>
+                    <Style TargetType="Ellipse">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding ElementName=Step1, Path=IsChecked}" Value="True">
+                                <Setter Property="Fill" Value="#007AFF"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Ellipse.Style>
+            </Ellipse>
+            <Rectangle Width="30" Height="2" Fill="#E0E0E0" Margin="5,0"/>
+            <Ellipse Width="10" Height="10" Fill="#E0E0E0"/>
+            <Rectangle Width="30" Height="2" Fill="#E0E0E0" Margin="5,0"/>
+            <Ellipse Width="10" Height="10" Fill="#E0E0E0"/>
+        </StackPanel>
+
+        <!-- Content -->
+        <Border Grid.Row="1" BorderBrush="#E0E0E0" BorderThickness="1" CornerRadius="10" Padding="30">
+            <StackPanel x:Name="ContentPanel" VerticalAlignment="Center">
+                <!-- Step 1: Generate Identity -->
+                <StackPanel x:Name="Step1Panel">
+                    <TextBlock Text="Generate Device Identity" FontSize="20" FontWeight="SemiBold"
+                               HorizontalAlignment="Center" Margin="0,0,0,15"/>
+                    <TextBlock Text="Your device will receive a unique certificate and fingerprint that identifies it securely."
+                               TextWrapping="Wrap" TextAlignment="Center" Foreground="Gray"
+                               Margin="0,0,0,20"/>
+
+                    <Border x:Name="FingerprintPanel" Visibility="Collapsed" Background="#F5F5F5"
+                            CornerRadius="5" Padding="15" Margin="0,0,0,20">
+                        <StackPanel>
+                            <TextBlock Text="Your Fingerprint:" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                            <TextBlock x:Name="FingerprintText" FontFamily="Consolas" FontSize="11"
+                                       TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock x:Name="ErrorText" Foreground="Red" TextAlignment="Center"
+                               Margin="0,0,0,10" Visibility="Collapsed"/>
+
+                    <Button x:Name="GenerateButton" Content="Generate Identity" Click="GenerateIdentity_Click"
+                            Padding="30,10" HorizontalAlignment="Center"/>
+                </StackPanel>
+
+                <!-- Step 2: Register -->
+                <StackPanel x:Name="Step2Panel" Visibility="Collapsed">
+                    <TextBlock Text="Register with Server" FontSize="20" FontWeight="SemiBold"
+                               HorizontalAlignment="Center" Margin="0,0,0,15"/>
+                    <TextBlock Text="Register your device with the server to enable discovery and communication with other devices."
+                               TextWrapping="Wrap" TextAlignment="Center" Foreground="Gray"
+                               Margin="0,0,0,20"/>
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,20">
+                        <TextBlock Text="✓ Secure certificate-based authentication" Foreground="Gray"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,20">
+                        <TextBlock Text="✓ End-to-end encrypted communication" Foreground="Gray"/>
+                    </StackPanel>
+
+                    <TextBlock x:Name="ErrorText2" Foreground="Red" TextAlignment="Center"
+                               Margin="0,0,0,10" Visibility="Collapsed"/>
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                        <Button Content="Skip" Click="Skip_Click" Padding="20,10" Margin="0,0,10,0"/>
+                        <Button x:Name="RegisterButton" Content="Register" Click="Register_Click"
+                                Padding="30,10"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- Step 3: Complete -->
+                <StackPanel x:Name="Step3Panel" Visibility="Collapsed">
+                    <TextBlock Text="You're All Set!" FontSize="20" FontWeight="SemiBold"
+                               HorizontalAlignment="Center" Margin="0,0,0,15"/>
+                    <TextBlock Text="Your device is now ready to securely communicate with other trusted devices."
+                               TextWrapping="Wrap" TextAlignment="Center" Foreground="Gray"
+                               Margin="0,0,0,30"/>
+
+                    <Button Content="Start Chatting" Click="Complete_Click"
+                            Padding="30,10" HorizontalAlignment="Center"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- Navigation -->
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">
+            <Button x:Name="BackButton" Content="Back" Click="Back_Click"
+                    Padding="20,8" Visibility="Collapsed"/>
+            <Button x:Name="NextButton" Content="Continue" Click="Next_Click"
+                    Padding="30,8"/>
+        </StackPanel>
+    </Grid>
+</Window>

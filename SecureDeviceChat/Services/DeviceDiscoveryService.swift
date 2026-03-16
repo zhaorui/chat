@@ -53,7 +53,7 @@ class DeviceDiscoveryService: ObservableObject {
         }
     }
 
-    func registerCurrentDevice() async throws -> Bool {
+    func registerCurrentDevice() async throws -> String? {
         guard let fingerprint = certificateService.currentFingerprint,
               let certificate = certificateService.getCertificateForTransfer() else {
             throw DeviceDiscoveryError.noCertificate
@@ -67,7 +67,8 @@ class DeviceDiscoveryService: ObservableObject {
             certificate: certificate
         )
 
-        return response.success
+        // Return the device ID whether it's a new registration or existing
+        return response.id
     }
 }
 

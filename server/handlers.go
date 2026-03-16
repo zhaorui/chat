@@ -22,10 +22,10 @@ func (s *Server) RegisterDevice(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Check if device with this fingerprint already exists
-	if _, exists := s.store.GetByFingerprint(req.Fingerprint); exists {
+	if existing, exists := s.store.GetByFingerprint(req.Fingerprint); exists {
 		respondWithJSON(w, http.StatusOK, DeviceRegistrationResponse{
-			ID:      "",
-			Success: false,
+			ID:      existing.ID,  // Return existing device ID
+			Success: true,         // Return success since device is already registered
 			Message: "Device already registered",
 		})
 		return
@@ -56,6 +56,53 @@ func (s *Server) GetDevices(w http.ResponseWriter, r *http.Request) {
 	devices := s.store.GetAll()
 	respondWithJSON(w, http.StatusOK, DeviceListResponse{
 		Devices: devices,
+	})
+}
+
+// GetDeviceByFingerprint handles GET /api/devices/by-fingerprint/{fingerprint}
+func (s *Server) GetDeviceByFingerprint(w http.ResponseWriter, r *http.Request) {
+	vars := mux.Vars(r)
+	fingerprint := vars["fingerprint"]
+
+	device, exists := s.store.GetByFingerprint(fingerprint)
+	if !exists {
+		respondWithError(w, http.StatusNotFound, "Device not found")
+		return
+	}
+
+	respondWithJSON(w, http.StatusOK, DeviceDTO{
+		ID:          device.ID,
+		Fingerprint: device.Fingerprint,
+		Name:        device.Name,
+		LastSeen:    device.LastSeen.Format(time.RFC3339),
+	})
+}
+
+// DeleteDevice handles DELETE /api/devices/{id}
+func (s *Server) DeleteDevice(w http.ResponseWriter, r *http.Request) {
+	vars := mux.Vars(r)
+	id := vars["id"]
+
+	device, exists := s.store.Get(id)
+	if !exists {
+		respondWithError(w, http.StatusNotFound, "Device not found")
+		return
+	}
+
+	s.store.Remove(id)
+
+	respondWithJSON(w, http.StatusOK, map[string]string{
+		"message": "Device deleted",
+		"id":      device.ID,
+	})
+}
+
+// DeleteAllDevices handles DELETE /api/devices (clears all devices for testing)
+func (s *Server) DeleteAllDevices(w http.ResponseWriter, r *http.Request) {
+	s.store.ClearAll()
+
+	respondWithJSON(w, http.StatusOK, map[string]string{
+		"message": "All devices deleted",
 	})
 }
 

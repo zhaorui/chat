@@ -4,6 +4,7 @@ struct SidebarView: View {
     @ObservedObject var viewModel: DeviceListViewModel
     @EnvironmentObject var appState: AppState
     @Binding var selectedDevice: Device?
+    @State private var showSettings = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -20,8 +21,19 @@ struct SidebarView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(viewModel.isLoading)
+
+                Button(action: {
+                    showSettings = true
+                }) {
+                    Image(systemName: "gear")
+                        .font(.system(size: 14))
+                }
+                .buttonStyle(.plain)
             }
             .padding(Constants.UI.Spacing.m)
+            .sheet(isPresented: $showSettings) {
+                SettingsView()
+            }
 
             Divider()
 

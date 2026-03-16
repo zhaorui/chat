@@ -1,0 +1,150 @@
+<Window x:Class="SecureDeviceChat.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="SecureDeviceChat" Height="600" Width="900"
+        WindowStartupLocation="CenterScreen">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="280"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- Sidebar -->
+        <Border Grid.Column="0" Background="#F5F5F5" BorderBrush="#E0E0E0" BorderThickness="0,0,1,0">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- Header -->
+                <StackPanel Grid.Row="0" Margin="15,15,15,10">
+                    <TextBlock Text="Devices" FontSize="18" FontWeight="SemiBold"/>
+                    <Button Content="Refresh" Click="RefreshDevices_Click"
+                            Margin="0,10,0,0" HorizontalAlignment="Left"
+                            Padding="15,5"/>
+                </StackPanel>
+
+                <!-- Device List -->
+                <ListBox x:Name="DeviceList" Grid.Row="1"
+                         SelectionChanged="DeviceList_SelectionChanged"
+                         BorderThickness="0" Background="Transparent"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Border Padding="10" Margin="5,2" Background="White"
+                                    CornerRadius="5">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                                    <TextBlock Text="{Binding FingerprintShort}"
+                                               Foreground="Gray" FontSize="11"
+                                               FontFamily="Consolas"/>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+
+                <!-- Settings Button -->
+                <Button Grid.Row="2" Content="Settings" Click="Settings_Click"
+                        Margin="15" Padding="15,8"/>
+            </Grid>
+        </Border>
+
+        <!-- Main Content -->
+        <Grid Grid.Column="1">
+            <!-- No Device Selected -->
+            <StackPanel x:Name="EmptyState" VerticalAlignment="Center" HorizontalAlignment="Center">
+                <TextBlock Text="Select a device to start chatting"
+                           FontSize="16" Foreground="Gray"/>
+            </StackPanel>
+
+            <!-- Chat View -->
+            <Grid x:Name="ChatView" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- Chat Header -->
+                <Border Grid.Row="0" Background="White" BorderBrush="#E0E0E0"
+                        BorderThickness="0,0,0,1" Padding="15">
+                    <StackPanel>
+                        <TextBlock x:Name="ChatHeaderName" Text="" FontSize="16" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="ChatHeaderFingerprint" Text=""
+                                   Foreground="Gray" FontSize="11" FontFamily="Consolas"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Messages -->
+                <ScrollViewer x:Name="MessagesScrollViewer" Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl x:Name="MessagesList" Margin="15">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Margin="0,5" Padding="10" CornerRadius="10"
+                                        MaxWidth="400"
+                                        HorizontalAlignment="Left">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Background" Value="#E8E8E8"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsFromCurrentDevice}" Value="True">
+                                                    <Setter Property="Background" Value="#007AFF"/>
+                                                    <Setter Property="HorizontalAlignment" Value="Right"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Content}" TextWrapping="Wrap">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsFromCurrentDevice}" Value="True">
+                                                            <Setter Property="Foreground" Value="White"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <TextBlock Text="{Binding FormattedTime}" FontSize="10"
+                                                   HorizontalAlignment="Right" Margin="0,5,0,0">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="Gray"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsFromCurrentDevice}" Value="True">
+                                                            <Setter Property="Foreground" Value="#CCCCCC"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+
+                <!-- Message Input -->
+                <Border Grid.Row="2" Background="White" BorderBrush="#E0E0E0"
+                        BorderThickness="0,1,0,0" Padding="15">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="MessageInput" Grid.Column="0"
+                                 Padding="10" FontSize="14"
+                                 KeyDown="MessageInput_KeyDown"/>
+                        <Button Grid.Column="1" Content="Send" Click="SendMessage_Click"
+                                Margin="10,0,0,0" Padding="20,8"/>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+    </Grid>
+</Window>
