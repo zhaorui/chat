@@ -8,6 +8,9 @@ DerivedData/
 SecureDeviceChat.xcodeproj/xcuserdata/
 SecureDeviceChat.xcodeproj/project.xcworkspace/xcuserdata/
 
+# Xcode shared data (schemes, etc)
+SecureDeviceChat.xcodeproj/project.xcworkspace/xcshareddata/
+
 # XcodeGen
 *.xcodeproj/
 !SecureDeviceChat.xcodeproj/
