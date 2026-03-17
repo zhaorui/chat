@@ -121,6 +121,21 @@ namespace SecureDeviceChat
             }
         }
 
+        // Health Check with custom URL
+        public async Task<bool> CheckServerHealthAsync(string serverUrl)
+        {
+            try
+            {
+                var url = $"{serverUrl}/api/health";
+                var response = await _httpClient.GetAsync(url);
+                return response.StatusCode == System.Net.HttpStatusCode.OK;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         // Get Device by Fingerprint
         public async Task<Device?> GetDeviceByFingerprintAsync(string fingerprint)
         {

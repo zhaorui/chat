@@ -14,6 +14,8 @@ namespace SecureDeviceChat
         public byte[]? Certificate { get; set; }
         public DateTime RegisteredAt { get; set; }
         public DateTime LastSeen { get; set; }
+        public bool IsOnline { get; set; }
+        public bool IsTrusted { get; set; }
 
         public string FingerprintShort => Fingerprint.Length > 8 ? Fingerprint.Substring(0, 8) + "..." : Fingerprint;
     }

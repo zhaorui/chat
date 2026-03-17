@@ -10,7 +10,8 @@ namespace SecureDeviceChat
 {
     public partial class MainWindow : Window
     {
-        private ObservableCollection<Device> _devices = new();
+        private ObservableCollection<Device> _trustedDevices = new();
+        private ObservableCollection<Device> _availableDevices = new();
         private ObservableCollection<Message> _messages = new();
         private Device? _selectedDevice;
         private DispatcherTimer? _refreshTimer;
@@ -19,7 +20,8 @@ namespace SecureDeviceChat
         {
             InitializeComponent();
 
-            DeviceList.ItemsSource = _devices;
+            TrustedDeviceList.ItemsSource = _trustedDevices;
+            DeviceList.ItemsSource = _availableDevices;
             MessagesList.ItemsSource = _messages;
 
             // Check if onboarding is complete
@@ -43,8 +45,12 @@ namespace SecureDeviceChat
 
         private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
         {
-            // Check if device is registered on server
+            // Display current device info
             var fingerprint = CertificateService.Instance.CurrentFingerprint;
+            CurrentDeviceFingerprint.Text = fingerprint ?? "No certificate";
+            CurrentDeviceName.Text = Environment.MachineName;
+
+            // Check if device is registered on server
             if (!string.IsNullOrEmpty(fingerprint))
             {
                 var registeredDevice = await NetworkService.Instance.GetDeviceByFingerprintAsync(fingerprint);
@@ -143,17 +149,37 @@ namespace SecureDeviceChat
                 var currentFingerprint = CertificateService.Instance.CurrentFingerprint;
                 var devices = await NetworkService.Instance.FetchDevicesAsync();
 
-                // Filter out current device
+                // Get trusted device fingerprints
+                var trustedFingerprints = AppSettings.Default.TrustedDevices ?? new System.Collections.Generic.List<string>();
+
+                // Determine online devices (LastSeen within last 5 minutes)
+                var onlineThreshold = DateTime.Now.AddMinutes(-5);
+
+                // Filter out current device and categorize
                 var otherDevices = devices
                     .Where(d => d.Fingerprint != currentFingerprint)
+                    .Select(d => {
+                        d.IsTrusted = trustedFingerprints.Contains(d.Fingerprint);
+                        d.IsOnline = d.LastSeen > onlineThreshold;
+                        return d;
+                    })
                     .ToList();
 
                 Application.Current.Dispatcher.Invoke(() =>
                 {
-                    _devices.Clear();
+                    _trustedDevices.Clear();
+                    _availableDevices.Clear();
+
                     foreach (var device in otherDevices)
                     {
-                        _devices.Add(device);
+                        if (device.IsTrusted)
+                        {
+                            _trustedDevices.Add(device);
+                        }
+                        else
+                        {
+                            _availableDevices.Add(device);
+                        }
                     }
                 });
             }
@@ -165,7 +191,10 @@ namespace SecureDeviceChat
 
         private void DeviceList_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            _selectedDevice = DeviceList.SelectedItem as Device;
+            if (sender is ListBox listBox)
+            {
+                _selectedDevice = listBox.SelectedItem as Device;
+            }
 
             if (_selectedDevice != null)
             {
@@ -270,6 +299,34 @@ namespace SecureDeviceChat
             var settingsWindow = new SettingsWindow();
             settingsWindow.Owner = this;
             settingsWindow.ShowDialog();
+        }
+
+        private void TrustDevice_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button button && button.Tag is Device device)
+            {
+                // Add to trusted devices
+                var trustedDevices = AppSettings.Default.TrustedDevices ?? new System.Collections.Generic.List<string>();
+                if (!trustedDevices.Contains(device.Fingerprint))
+                {
+                    trustedDevices.Add(device.Fingerprint);
+                    AppSettings.Default.TrustedDevices = trustedDevices;
+                    AppSettings.Default.Save();
+                }
+
+                // Refresh the lists
+                _ = RefreshDevicesAsync();
+            }
+        }
+
+        private void ShowDeviceDetail_Click(object sender, RoutedEventArgs e)
+        {
+            if (_selectedDevice != null)
+            {
+                var detailWindow = new DeviceDetailWindow(_selectedDevice);
+                detailWindow.Owner = this;
+                detailWindow.ShowDialog();
+            }
         }
 
         private void ShowOnboarding()

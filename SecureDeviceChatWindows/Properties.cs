@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Configuration;
 
 namespace SecureDeviceChat
@@ -30,6 +32,35 @@ namespace SecureDeviceChat
         {
             get => (bool)this[nameof(IsOnboardingComplete)];
             set => this[nameof(IsOnboardingComplete)] = value;
+        }
+
+        [UserScopedSetting]
+        [DefaultSettingValue("")]
+        public string TrustedDevicesJson
+        {
+            get => (string)this[nameof(TrustedDevicesJson)];
+            set => this[nameof(TrustedDevicesJson)] = value;
+        }
+
+        public List<string> TrustedDevices
+        {
+            get
+            {
+                try
+                {
+                    if (string.IsNullOrEmpty(TrustedDevicesJson))
+                        return new List<string>();
+                    return Newtonsoft.Json.JsonConvert.DeserializeObject<List<string>>(TrustedDevicesJson) ?? new List<string>();
+                }
+                catch
+                {
+                    return new List<string>();
+                }
+            }
+            set
+            {
+                TrustedDevicesJson = Newtonsoft.Json.JsonConvert.SerializeObject(value);
+            }
         }
     }
 }

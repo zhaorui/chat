@@ -12,9 +12,19 @@ namespace SecureDeviceChat
 
         private void LoadSettings()
         {
-            ServerUrlTextBox.Text = AppSettings.Default.ServerUrl;
-            FingerprintText.Text = CertificateService.Instance.CurrentFingerprint ?? "Not generated";
-            DeviceIdText.Text = AppSettings.Default.DeviceId;
+            var serverUrl = AppSettings.Default.ServerUrl;
+            if (string.IsNullOrEmpty(serverUrl))
+            {
+                serverUrl = "http://localhost:8080";
+            }
+            ServerUrlTextBox.Text = serverUrl;
+            FingerprintText.Text = CertificateService.Instance.CurrentFingerprint ?? "No certificate generated";
+            DeviceIdText.Text = AppSettings.Default.DeviceId ?? "Not registered";
+        }
+
+        private void Close_Click(object sender, RoutedEventArgs e)
+        {
+            Close();
         }
 
         private void ResetDefault_Click(object sender, RoutedEventArgs e)
@@ -37,7 +47,7 @@ namespace SecureDeviceChat
             NetworkService.Instance.ServerUrl = serverUrl;
             MessagingService.Instance.SetServerUrl(serverUrl);
 
-            MessageBox.Show("Settings saved successfully!", "Settings",
+            MessageBox.Show("Server URL saved successfully.", "Settings",
                 MessageBoxButton.OK, MessageBoxImage.Information);
 
             Close();
