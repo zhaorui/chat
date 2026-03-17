@@ -53,3 +53,13 @@ SecureDeviceChatWindows/obj/
 
 # Runtime data
 server/device_store.json
+
+# Standalone build outputs
+SecureDeviceChat-win-fd/
+SecureDeviceChat-win-final/
+SecureDeviceChat-win-test/
+SecureDeviceChatWindows-client/
+SecureDeviceChatWindows-publish/
+SecureDeviceChatWindows-publish-full/
+SecureDeviceChatWindows/publish-win/
+SecureDeviceChatWindows/publish-win-shared/
