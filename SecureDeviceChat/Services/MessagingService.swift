@@ -106,13 +106,8 @@ class MessagingService: ObservableObject {
     }
 
     private func getDeviceId(for device: Device) -> String? {
-        // First try to get from UserDefaults if device was registered
-        if let savedDeviceId = UserDefaults.standard.string(forKey: "deviceId") {
-            return savedDeviceId
-        }
-
-        // Otherwise, we need to fetch the device from server to get its ID
-        // For now, use the device's id from the Device object
+        // Use the device's id from the Device object
+        // This is the correct device ID from the server
         return device.id.isEmpty ? nil : device.id
     }
 
