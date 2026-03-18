@@ -7,6 +7,7 @@ class MessagingService: ObservableObject {
     @Published var connectedPeers: Set<String> = []
     @Published var connectionStatus: [String: ConnectionStatus] = [:]
     @Published var isOnline: Bool = false  // Device's own online status
+    @Published var receivedMessages: [Message] = []  // Store all received messages
 
     private var sockets: [String: Starscream.WebSocket] = [:]
     private var listeners: [String: (Message) -> Void] = [:]
@@ -226,6 +227,12 @@ class MessagingService: ObservableObject {
                 DispatchQueue.main.async {
                     handler(message)
                 }
+            } else {
+                // No specific handler, store message for later
+                DispatchQueue.main.async { [weak self] in
+                    self?.receivedMessages.append(message)
+                    print("Message received and stored: from=\(from), content=\(message.content)")
+                }
             }
 
         case "delivered":
@@ -268,11 +275,19 @@ class MessagingService: ObservableObject {
             }
 
         case .text(let text):
-            handleIncomingMessage(text, from: "self")
+            // Extract sender fingerprint from the message
+            if let data = text.data(using: .utf8),
+               let wsMsg = try? JSONDecoder().decode(WebSocketMessage.self, from: data),
+               let fromFingerprint = wsMsg.from {
+                handleIncomingMessage(text, from: fromFingerprint)
+            }
 
         case .binary(let data):
             if let text = String(data: data, encoding: .utf8) {
-                handleIncomingMessage(text, from: "self")
+                if let wsMsg = try? JSONDecoder().decode(WebSocketMessage.self, from: data),
+                   let fromFingerprint = wsMsg.from {
+                    handleIncomingMessage(text, from: fromFingerprint)
+                }
             }
 
         case .ping(_):

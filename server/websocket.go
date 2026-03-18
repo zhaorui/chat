@@ -45,13 +45,18 @@ func (h *WebSocketHub) Run() {
 		select {
 		case client := <-h.register:
 			h.mutex.Lock()
+			oldClient, wasOverwritten := h.clients[client.DeviceID]
 			h.clients[client.DeviceID] = client
 			// Also store by fingerprint if available
 			if client.ID != "" {
 				h.fingerprintToID[client.ID] = client.DeviceID
 			}
 			h.mutex.Unlock()
-			log.Printf("Client connected: %s", client.DeviceID)
+			if wasOverwritten {
+				log.Printf("Client connected (REPLACED): deviceID=%s, fingerprint=%s, oldFingerprint=%s", client.DeviceID, client.ID, oldClient.ID)
+			} else {
+				log.Printf("Client connected: deviceID=%s, fingerprint=%s", client.DeviceID, client.ID)
+			}
 
 		case client := <-h.unregister:
 			h.mutex.Lock()
@@ -93,12 +98,20 @@ func (h *WebSocketHub) GetClientByFingerprint(fingerprint string) (*Client, bool
 	h.mutex.RLock()
 	defer h.mutex.RUnlock()
 
+	log.Printf("GetClientByFingerprint: looking for fingerprint=%s", fingerprint)
+	log.Printf("GetClientByFingerprint: fingerprintToID map contents: %v", h.fingerprintToID)
+	log.Printf("GetClientByFingerprint: clients map contents: %v", h.clients)
+
 	// First try direct fingerprint lookup
 	if deviceID, exists := h.fingerprintToID[fingerprint]; exists {
+		log.Printf("GetClientByFingerprint: found deviceID=%s for fingerprint=%s", deviceID, fingerprint)
 		if client, ok := h.clients[deviceID]; ok {
+			log.Printf("GetClientByFingerprint: found client for deviceID=%s", deviceID)
 			return client, true
 		}
+		log.Printf("GetClientByFingerprint: client not found for deviceID=%s", deviceID)
 	}
+	log.Printf("GetClientByFingerprint: fingerprint not found in map")
 	return nil, false
 }
 
@@ -222,8 +235,13 @@ func (c *Client) writePump() {
 }
 
 func (c *Client) handleChatMessage(msg WebSocketMessage) {
+	log.Printf("handleChatMessage: from=%s, to=%s", msg.From, msg.To)
+
 	// Try to send directly to recipient by fingerprint
-	if recipient, exists := c.Hub.GetClientByFingerprint(msg.To); exists {
+	recipient, exists := c.Hub.GetClientByFingerprint(msg.To)
+	log.Printf("handleChatMessage: lookup result exists=%v, recipient=%v", exists, recipient)
+
+	if exists && recipient != nil {
 		msgData, _ := json.Marshal(map[string]interface{}{
 			"type":      "chat",
 			"from":      msg.From,
